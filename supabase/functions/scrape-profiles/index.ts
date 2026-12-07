@@ -19,7 +19,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-key',
 }
 
 const COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000 // 7 days
@@ -83,7 +83,24 @@ serve(async (req) => {
 
     const authHeader = req.headers.get('Authorization') || ''
     const bearer = authHeader.replace(/^Bearer\s+/i, '').trim()
-    const isCron = !!SERVICE_ROLE && bearer === SERVICE_ROLE
+
+    // Two ways to be the cron caller.
+    //
+    // The original one compares the bearer to SUPABASE_SERVICE_ROLE_KEY. That
+    // broke the moment Supabase started injecting a different key format here
+    // than the one the dashboard hands out, and it is unguessable from outside:
+    // three different valid service keys were tried and none of them matched.
+    // This job had 246 failed runs and zero successes between April and
+    // December 2026, partly for that reason.
+    //
+    // CRON_KEY is a value set once with `supabase secrets set`, so the caller
+    // and the function are told the same string on purpose instead of hoping
+    // two platform-managed values still agree. The old check stays, so nothing
+    // that works today stops working.
+    const CRON_KEY = Deno.env.get('CRON_KEY')
+    const sentCronKey = (req.headers.get('x-cron-key') || '').trim()
+    const isCron = (!!SERVICE_ROLE && bearer === SERVICE_ROLE)
+                || (!!CRON_KEY && sentCronKey === CRON_KEY)
 
     const { uid: requestedUid, idToken } = await req.json().catch(() => ({} as any))
 
