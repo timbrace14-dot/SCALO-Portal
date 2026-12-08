@@ -1,0 +1,6 @@
+# GitHub Pages publishes every file in this repo. These are not part of the site.
+exclude:
+  - GMAIL-SETUP.md
+  - database.rules.json
+  - supabase
+  - Portal design refrence
