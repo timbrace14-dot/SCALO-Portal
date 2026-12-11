@@ -6,8 +6,16 @@
 //   FIREBASE_DATABASE_URL
 //   RESEND_API_KEY         — your Resend.com API key (or swap for SendGrid/Mailgun)
 //   FROM_EMAIL             — e.g. hello@scalo.app
+// Caller auth (one of):
+//   SUPABASE_SERVICE_ROLE_KEY bearer (auto-injected; cron sends this today)
+//   CRON_SECRET or CRON_KEY as bearer, x-cron-key, or x-cron-secret
+//   Supabase user JWT whose app_metadata.role is "admin"
+// Optional RTDB auth (needed once database.rules.json is published):
+//   FIREBASE_DATABASE_SECRET or FIREBASE_SERVICE_KEY (base64 service account JSON)
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
+import { firebaseFetch } from '../_shared/firebase.ts'
+import { isInternalCaller } from '../_shared/security.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -23,8 +31,22 @@ function getWeekKey(date = new Date()) {
   return `${d.getFullYear()}_W${String(week).padStart(2, '0')}`
 }
 
+function unauthorized() {
+  return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+    status: 401,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  })
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+      status: 405,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
+  if (!(await isInternalCaller(req))) return unauthorized()
 
   try {
     const FB_URL = Deno.env.get('FIREBASE_DATABASE_URL')
@@ -36,7 +58,7 @@ serve(async (req) => {
     const weekKey = getWeekKey()
 
     // Get all users
-    const usersRes = await fetch(`${FB_URL}/portal/users.json`)
+    const usersRes = await firebaseFetch(FB_URL, 'portal/users')
     const users = await usersRes.json()
     if (!users) throw new Error('No users found')
 
@@ -46,11 +68,11 @@ serve(async (req) => {
       if (!user.email || user.role === 'admin') continue
 
       // Get this week's inspo videos for this user
-      const inspoRes = await fetch(`${FB_URL}/portal/inspo_videos/${uid}/${weekKey}.json`)
+      const inspoRes = await firebaseFetch(FB_URL, `portal/inspo_videos/${uid}/${weekKey}`)
       const inspoVideos = await inspoRes.json()
 
       // Get their creators
-      const creatorsRes = await fetch(`${FB_URL}/portal/inspo_creators/${uid}.json`)
+      const creatorsRes = await firebaseFetch(FB_URL, `portal/inspo_creators/${uid}`)
       const creators = await creatorsRes.json()
 
       if (!inspoVideos || Object.keys(inspoVideos).length === 0) {

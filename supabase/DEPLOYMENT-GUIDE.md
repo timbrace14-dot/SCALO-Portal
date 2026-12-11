@@ -30,6 +30,11 @@ supabase secrets set APIFY_API_TOKEN=your_apify_token_here
 supabase secrets set FIREBASE_DATABASE_URL=https://your-firebase-project.firebaseio.com
 supabase secrets set RESEND_API_KEY=your_resend_api_key_here
 supabase secrets set FROM_EMAIL="SCALO <hello@yourdomain.com>"
+supabase secrets set CRON_SECRET='a-long-random-string'
+supabase secrets set FIREBASE_WEB_API_KEY=your_firebase_web_api_key
+# One of these, so edge functions can read RTDB after security rules are published:
+supabase secrets set FIREBASE_DATABASE_SECRET=your_rtdb_secret
+# or: supabase secrets set FIREBASE_SERVICE_KEY="$(base64 < service-account.json)"
 ```
 
 ### Step 2: Deploy Edge Functions

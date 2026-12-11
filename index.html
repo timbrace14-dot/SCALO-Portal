@@ -2518,8 +2518,9 @@
         const triggerScrapeInspo = async (uid) => {
             if (!sbClient) return;
             try {
+                const idToken = await getIdToken();
                 const { data, error } = await sbClient.functions.invoke('scrape-inspo', {
-                    body: uid ? { uid } : {}
+                    body: { uid: uid || (currentUser && currentUser.uid), idToken }
                 });
                 if (error) console.warn('scrape-inspo error:', error);
                 else console.log('scrape-inspo result:', data);
@@ -8898,10 +8899,22 @@ const renderAdminClientDetail = async (uid) => {
             if (btn) { btn.innerHTML = IC.refresh + ' Scraping inspo... (30-60s)'; btn.disabled = true; btn.style.opacity = '0.6'; }
             try {
                 if (!sbClient) throw new Error('Supabase not connected');
-                const { data, error } = await sbClient.functions.invoke('scrape-inspo', {
-                    body: { uid: currentUser.uid }
+                if (!currentUser || !currentUser.uid) throw new Error('Please sign in again.');
+                const idToken = await getIdToken();
+                if (!idToken) throw new Error('Please sign in again.');
+                const { data, error, response } = await sbClient.functions.invoke('scrape-inspo', {
+                    body: { uid: currentUser.uid, idToken }
                 });
-                if (error) throw new Error(error.message || JSON.stringify(error));
+                let payload = data;
+                if (!payload && response && typeof response.json === 'function') {
+                    try { payload = await response.json(); } catch (err) {}
+                }
+                if (payload && payload.error === 'Cooldown') {
+                    toast.error(payload.message || 'You can refresh once a week.');
+                    if (btn) { btn.innerHTML = origHtml; btn.disabled = false; btn.style.opacity = '1'; }
+                    return;
+                }
+                if (error) throw new Error((payload && payload.error) || error.message || JSON.stringify(error));
                 if (btn) btn.innerHTML = IC.refresh + ' Updating...';
                 setTimeout(() => setPage('inspo'), 1500);
             } catch(e) {

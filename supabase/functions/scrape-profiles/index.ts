@@ -16,6 +16,8 @@
 //   SUPABASE_SERVICE_ROLE_KEY — auto-set by Supabase; used to detect cron callers
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
+import { firebaseFetch } from '../_shared/firebase.ts'
+import { isPrivilegedCaller, readEnv } from '../_shared/security.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -33,13 +35,13 @@ function getWeekKey(): string {
 }
 
 async function firebaseGet(dbUrl: string, path: string) {
-  const res = await fetch(`${dbUrl}/${path}.json`)
+  const res = await firebaseFetch(dbUrl, path)
   if (!res.ok) return null
   return await res.json()
 }
 
 async function firebaseSet(dbUrl: string, path: string, data: any) {
-  const res = await fetch(`${dbUrl}/${path}.json`, {
+  const res = await firebaseFetch(dbUrl, path, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -79,28 +81,18 @@ serve(async (req) => {
 
     const FB_URL = Deno.env.get('FIREBASE_DATABASE_URL') || 'https://scalo-client-portal-default-rtdb.firebaseio.com'
     const FB_API_KEY = Deno.env.get('FIREBASE_WEB_API_KEY')
-    const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 
-    const authHeader = req.headers.get('Authorization') || ''
-    const bearer = authHeader.replace(/^Bearer\s+/i, '').trim()
-
-    // Two ways to be the cron caller.
-    //
-    // The original one compares the bearer to SUPABASE_SERVICE_ROLE_KEY. That
-    // broke the moment Supabase started injecting a different key format here
-    // than the one the dashboard hands out, and it is unguessable from outside:
-    // three different valid service keys were tried and none of them matched.
-    // This job had 246 failed runs and zero successes between April and
-    // December 2026, partly for that reason.
-    //
-    // CRON_KEY is a value set once with `supabase secrets set`, so the caller
-    // and the function are told the same string on purpose instead of hoping
-    // two platform-managed values still agree. The old check stays, so nothing
-    // that works today stops working.
-    const CRON_KEY = Deno.env.get('CRON_KEY')
-    const sentCronKey = (req.headers.get('x-cron-key') || '').trim()
-    const isCron = (!!SERVICE_ROLE && bearer === SERVICE_ROLE)
-                || (!!CRON_KEY && sentCronKey === CRON_KEY)
+    // Cron caller: service-role bearer, or CRON_SECRET / CRON_KEY via bearer,
+    // x-cron-key, or x-cron-secret. Comparison is constant-time. CRON_KEY stays
+    // so the header that already unblocked this job keeps working. The service-role
+    // string Supabase injects has disagreed with the dashboard key before, which
+    // is why the shared secret exists.
+    const isCron = await isPrivilegedCaller(req.headers, readEnv([
+      'CRON_SECRET',
+      'CRON_KEY',
+      'SUPABASE_SERVICE_ROLE_KEY',
+      'SUPABASE_ANON_KEY',
+    ]))
 
     const { uid: requestedUid, idToken } = await req.json().catch(() => ({} as any))
 
