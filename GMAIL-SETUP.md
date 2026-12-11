@@ -85,13 +85,16 @@ supabase functions deploy notify-expiring-clients
 
 Trigger the function manually to verify it works:
 
+The anon key is no longer enough. Send the service-role key or the `CRON_SECRET` you set with `supabase secrets set`.
+
 ```bash
 curl -X POST "https://kadgzthwuzzjwxxcbgzi.supabase.co/functions/v1/notify-expiring-clients" \
-  -H "Authorization: Bearer YOUR_ANON_KEY" \
+  -H "Authorization: Bearer YOUR_SERVICE_ROLE_KEY" \
+  -H "x-cron-key: YOUR_CRON_SECRET" \
   -H "Content-Type: application/json"
 ```
 
-You should receive a JSON response showing which clients were flagged, and an email should arrive at `timbrace14@gmail.com` for each client within 30 days of their programme end.
+You should receive a JSON response showing which clients were flagged, and an email should arrive at `timbrace14@gmail.com` for each client within 30 days of their programme end. A 401 means neither the service-role bearer nor `CRON_SECRET` matched.
 
 ## Step 9: Set Up the Daily Cron Schedule
 

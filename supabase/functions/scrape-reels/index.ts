@@ -15,6 +15,8 @@
 //   SUPABASE_SERVICE_ROLE_KEY — auto-set by Supabase; used to detect cron callers
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
+import { firebaseFetch } from '../_shared/firebase.ts'
+import { isPrivilegedCaller, readEnv } from '../_shared/security.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -55,11 +57,14 @@ serve(async (req) => {
 
     const FB_URL = Deno.env.get('FIREBASE_DATABASE_URL') || 'https://scalo-client-portal-default-rtdb.firebaseio.com'
     const FB_API_KEY = Deno.env.get('FIREBASE_WEB_API_KEY')
-    const SERVICE_ROLE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
 
-    const authHeader = req.headers.get('Authorization') || ''
-    const bearer = authHeader.replace(/^Bearer\s+/i, '').trim()
-    const isCron = !!SERVICE_ROLE && bearer === SERVICE_ROLE
+    // Same cron check as scrape-profiles: service-role bearer or CRON_SECRET / CRON_KEY.
+    const isCron = await isPrivilegedCaller(req.headers, readEnv([
+      'CRON_SECRET',
+      'CRON_KEY',
+      'SUPABASE_SERVICE_ROLE_KEY',
+      'SUPABASE_ANON_KEY',
+    ]))
 
     const { uid: requestedUid, idToken } = await req.json().catch(() => ({} as any))
 
@@ -75,7 +80,7 @@ serve(async (req) => {
       targetUids = [verifiedUid]
 
       // Per-user 7-day cooldown
-      const lastRes = await fetch(`${FB_URL}/portal/social_profiles/${verifiedUid}/lastReelsScrapedAt.json`)
+      const lastRes = await firebaseFetch(FB_URL, `portal/social_profiles/${verifiedUid}/lastReelsScrapedAt`)
       const last = lastRes.ok ? await lastRes.json() : null
       if (typeof last === 'number' && Date.now() - last < COOLDOWN_MS) {
         const nextAt = last + COOLDOWN_MS
@@ -90,8 +95,8 @@ serve(async (req) => {
 
     // Read all users and their social profiles from Firebase
     const [usersRes, profilesRes] = await Promise.all([
-      fetch(`${FB_URL}/portal/users.json`),
-      fetch(`${FB_URL}/portal/social_profiles.json`),
+      firebaseFetch(FB_URL, 'portal/users'),
+      firebaseFetch(FB_URL, 'portal/social_profiles'),
     ])
     const users = await usersRes.json()
     const profiles = await profilesRes.json()
@@ -161,7 +166,7 @@ serve(async (req) => {
           }
         }
 
-        const saveRes = await fetch(`${FB_URL}/portal/content_library/${student.uid}.json`, {
+        const saveRes = await firebaseFetch(FB_URL, `portal/content_library/${student.uid}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(videos),
@@ -171,7 +176,7 @@ serve(async (req) => {
           results.push({ uid: student.uid, handle: student.handle, error: `Firebase save failed: ${saveRes.status}` })
         } else {
           // Stamp the cooldown marker
-          await fetch(`${FB_URL}/portal/social_profiles/${student.uid}/lastReelsScrapedAt.json`, {
+          await firebaseFetch(FB_URL, `portal/social_profiles/${student.uid}/lastReelsScrapedAt`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(Date.now()),

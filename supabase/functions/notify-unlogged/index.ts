@@ -6,8 +6,12 @@
 //   FIREBASE_DATABASE_URL   — e.g. https://scalo-client-portal-default-rtdb.firebaseio.com
 //   VAPID_PRIVATE_KEY       — ECDSA P-256 private key (base64url)
 //   VAPID_PUBLIC_KEY        — ECDSA P-256 public key (base64url)
+// Caller auth (one of): service-role bearer, CRON_SECRET / CRON_KEY, or admin Supabase JWT.
+// Optional RTDB auth: FIREBASE_DATABASE_SECRET or FIREBASE_SERVICE_KEY.
 
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
+import { firebaseFetch } from '../_shared/firebase.ts'
+import { isInternalCaller } from '../_shared/security.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -241,8 +245,22 @@ async function sendPushNotification(
   }
 }
 
+function unauthorized() {
+  return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+    status: 401,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+  })
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
+      status: 405,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
+  }
+  if (!(await isInternalCaller(req))) return unauthorized()
 
   try {
     const FB_URL = Deno.env.get('FIREBASE_DATABASE_URL') || 'https://scalo-client-portal-default-rtdb.firebaseio.com'
@@ -253,16 +271,16 @@ serve(async (req) => {
     const { weekKey, dayIndex } = getCurrentWeekAndDay()
 
     // Get all users
-    const usersRes = await fetch(`${FB_URL}/portal/users.json`)
+    const usersRes = await firebaseFetch(FB_URL, 'portal/users')
     const users = await usersRes.json()
     if (!users) throw new Error('No users found')
 
     // Get all push subscriptions
-    const subsRes = await fetch(`${FB_URL}/portal/push_subscriptions.json`)
+    const subsRes = await firebaseFetch(FB_URL, 'portal/push_subscriptions')
     const subscriptions = await subsRes.json()
 
     // Get weekly data for current week
-    const weekDataRes = await fetch(`${FB_URL}/portal/weekly_data/${weekKey}.json`)
+    const weekDataRes = await firebaseFetch(FB_URL, `portal/weekly_data/${weekKey}`)
     const weekData = await weekDataRes.json()
 
     const results: any[] = []

@@ -9,6 +9,14 @@
 --      supabase functions deploy scrape-profiles
 --      supabase functions deploy send-inspo-email
 --      supabase functions deploy notify-expiring-clients
+--      supabase functions deploy notify-unlogged
+--   4. Caller auth. The functions accept the service-role bearer below, AND a shared
+--      secret that does not depend on Supabase's injected key matching the dashboard key.
+--      Set the same value in both places before relying on the secret:
+--        supabase secrets set CRON_SECRET='a-long-random-string'
+--        ALTER DATABASE postgres SET app.settings.cron_secret = 'a-long-random-string';
+--      CRON_KEY is still accepted (x-cron-key) for the scrape-profiles job that already uses it.
+--      Re-applying cron.schedule duplicates jobs. Unschedule the name first.
 -- ============================================================
 
 -- 0. DAILY: Scrape profile stats — followers, posts, views (every day at 6:00 AM UTC)
@@ -21,7 +29,8 @@ SELECT cron.schedule(
     url := 'https://kadgzthwuzzjwxxcbgzi.supabase.co/functions/v1/scrape-profiles',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'Authorization', 'Bearer ' || current_setting('app.settings.service_role_key')
+      'Authorization', 'Bearer ' || current_setting('app.settings.service_role_key'),
+      'x-cron-key', coalesce(current_setting('app.settings.cron_secret', true), '')
     ),
     body := '{}'::jsonb
   );
@@ -37,7 +46,8 @@ SELECT cron.schedule(
     url := 'https://kadgzthwuzzjwxxcbgzi.supabase.co/functions/v1/send-inspo-email',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'Authorization', 'Bearer ' || current_setting('app.settings.service_role_key')
+      'Authorization', 'Bearer ' || current_setting('app.settings.service_role_key'),
+      'x-cron-key', coalesce(current_setting('app.settings.cron_secret', true), '')
     ),
     body := '{}'::jsonb
   );
@@ -53,7 +63,8 @@ SELECT cron.schedule(
     url := 'https://kadgzthwuzzjwxxcbgzi.supabase.co/functions/v1/notify-expiring-clients',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'Authorization', 'Bearer ' || current_setting('app.settings.service_role_key')
+      'Authorization', 'Bearer ' || current_setting('app.settings.service_role_key'),
+      'x-cron-key', coalesce(current_setting('app.settings.cron_secret', true), '')
     ),
     body := '{}'::jsonb
   );
@@ -70,7 +81,8 @@ SELECT cron.schedule(
     url := 'https://kadgzthwuzzjwxxcbgzi.supabase.co/functions/v1/notify-unlogged',
     headers := jsonb_build_object(
       'Content-Type', 'application/json',
-      'Authorization', 'Bearer ' || current_setting('app.settings.service_role_key')
+      'Authorization', 'Bearer ' || current_setting('app.settings.service_role_key'),
+      'x-cron-key', coalesce(current_setting('app.settings.cron_secret', true), '')
     ),
     body := '{}'::jsonb
   );
