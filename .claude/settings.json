@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/package-lock.json)",
+      "Read(**/npm-shrinkwrap.json)",
+      "Read(**/yarn.lock)",
+      "Read(**/pnpm-lock.yaml)",
+      "Read(**/bun.lock)",
+      "Read(**/bun.lockb)",
+      "Read(**/Gemfile.lock)",
+      "Read(**/Cargo.lock)",
+      "Read(**/poetry.lock)",
+      "Read(**/.wrangler/**)",
+      "Read(/supabase/.temp/**)",
+      "Read(/supabase/supabase/.temp/**)",
+      "Read(**/dist/**)",
+      "Read(**/Portal design refrence/**)",
+      "Read(**/*.zip)",
+      "Read(**/*.tar)",
+      "Read(**/*.tgz)",
+      "Read(**/*.gz)",
+      "Read(**/*.7z)"
+    ]
+  }
+}
