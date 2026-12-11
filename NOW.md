@@ -3,7 +3,7 @@
 Verified 2026-12-11, `main` `2192368`.
 
 ## Live
-Pages site, Cloudflare-proxied (`server: cloudflare`, `x-github-request-id`). mtime 13:18:53Z. `CNAME`=`portal.buildwithscalo.com`. Origin `timbrace14-dot.github.io`.
+Pages site, Cloudflare-proxied (`server: cloudflare`, `x-github-request-id`). mtime 13:18:53Z. `CNAME`=`portal.buildwithscalo.com`. Target `timbrace14-dot.github.io`.
 
 Files: `index.html`, `sw.js`, `scalo v3.png`, `SCALO copy.png`. Else 404. In-page `currentPage`. Worker `/sw.js`. Hidden: `supabase/`, `GMAIL-SETUP.md`, `database.rules.json`, design shots. No `.nojekyll`.
 
