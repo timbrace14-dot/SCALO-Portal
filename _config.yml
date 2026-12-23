@@ -1,6 +1,12 @@
-# GitHub Pages publishes every file in this repo. These are not part of the site.
+# GitHub Pages (Jekyll) publishes the repo root. Listed paths are not the site.
+# Do not add .nojekyll — underscore files and this exclude list would be published,
+# including supabase/ and the setup docs. _headers stays unpublished on purpose.
 exclude:
   - GMAIL-SETUP.md
   - database.rules.json
   - supabase
   - Portal design refrence
+  - NOW.md
+  - CLAUDE.md
+  - vercel.json
+  - scripts
